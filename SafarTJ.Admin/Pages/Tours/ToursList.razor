@@ -1,0 +1,148 @@
+@page "/admin/tours"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IToursApiService ToursService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">Туры и гиды</MudText>
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="6">
+            <MudTextField @bind-Value="_filter.Search" Label="Поиск" Variant="Variant.Outlined"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search"
+                          Clearable="true" OnClearButtonClick="@LoadData" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect @bind-Value="_filter.Status" Label="Статус" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("Draft")">Черновик</MudSelectItem>
+                <MudSelectItem Value="@("PendingReview")">На модерации</MudSelectItem>
+                <MudSelectItem Value="@("Published")">Опубликован</MudSelectItem>
+                <MudSelectItem Value="@("Rejected")">Отклонён</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="@LoadData">
+                Применить
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true" Striped="true">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Название</MudTh>
+            <MudTh>Партнёр</MudTh>
+            <MudTh>Длительность</MudTh>
+            <MudTh>Цена/чел.</MudTh>
+            <MudTh>Группа</MudTh>
+            <MudTh>Статус</MudTh>
+            <MudTh>Рейтинг</MudTh>
+            <MudTh>Действия</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                <MudText>@context.TitleRu</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.TitleEn</MudText>
+            </MudTd>
+            <MudTd>@context.PartnerName</MudTd>
+            <MudTd>@context.DurationDays дн.</MudTd>
+            <MudTd>@context.PricePerPerson.ToString("N0") TJS</MudTd>
+            <MudTd>@context.MinGroupSize–@context.MaxGroupSize чел.</MudTd>
+            <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+            <MudTd>
+                @if (context.RatingAvg > 0)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" />
+                        <MudText>@context.RatingAvg</MudText>
+                    </MudStack>
+                }
+                else { <MudText Color="Color.Secondary">—</MudText> }
+            </MudTd>
+            <MudTd>
+                @if (context.Status == "PendingReview")
+                {
+                    <MudStack Row="true" Spacing="1">
+                        <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small"
+                                       OnClick="@(() => ModerateAsync(context, "Published"))" Title="Опубликовать" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Error" Size="Size.Small"
+                                       OnClick="@(() => RejectAsync(context))" Title="Отклонить" />
+                    </MudStack>
+                }
+            </MudTd>
+        </RowTemplate>
+        <ChildRowContent>
+            @if (context.Departures.Count > 0)
+            {
+                <td colspan="8">
+                    <MudTable Items="context.Departures" Dense="true" Hover="false"
+                              Class="mx-4 mb-2" Elevation="0" Style="background:var(--mud-palette-background-grey)">
+                        <HeaderContent>
+                            <MudTh>Дата выезда</MudTh>
+                            <MudTh>Мест всего</MudTh>
+                            <MudTh>Занято</MudTh>
+                            <MudTh>Свободно</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="dep">
+                            <MudTd>@dep.StartDate.ToString("dd.MM.yyyy")</MudTd>
+                            <MudTd>@dep.SeatsTotal</MudTd>
+                            <MudTd>@dep.SeatsBooked</MudTd>
+                            <MudTd>@dep.SeatsAvailable</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </td>
+            }
+        </ChildRowContent>
+        <PagerContent>
+            <MudTablePager />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private MudTable<TourDto>? _table;
+    private TourFilter _filter = new();
+    private int _totalCount;
+
+    private async Task<TableData<TourDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await ToursService.GetToursAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<TourDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+
+    private async Task ModerateAsync(TourDto tour, string status)
+    {
+        try
+        {
+            await ToursService.ModerateTourAsync(tour.Id, status, null);
+            tour.Status = status;
+            Snackbar.Add("Статус обновлён", Severity.Success);
+            StateHasChanged();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private async Task RejectAsync(TourDto tour)
+    {
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Отклонить тур",
+            new DialogParameters<ConfirmDialog>
+            {
+                { x => x.Message, $"Укажите причину отказа для тура «{tour.TitleRu}»" },
+                { x => x.ConfirmText, "Отклонить" },
+                { x => x.ShowCommentField, true },
+                { x => x.CommentLabel, "Причина отказа" },
+                { x => x.CommentRequired, true }
+            });
+        var result = await dialog.Result;
+        if (!result!.Canceled)
+            await ModerateAsync(tour, "Rejected");
+    }
+}

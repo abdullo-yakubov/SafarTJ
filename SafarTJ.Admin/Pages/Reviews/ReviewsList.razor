@@ -1,0 +1,131 @@
+@page "/admin/reviews"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IReviewsApiService ReviewsService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">Модерация отзывов</MudText>
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="5">
+            <MudTextField @bind-Value="_filter.Search" Label="Поиск" Variant="Variant.Outlined"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect @bind-Value="_filter.Status" Label="Статус" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("PendingModeration")">На модерации</MudSelectItem>
+                <MudSelectItem Value="@("Published")">Опубликовано</MudSelectItem>
+                <MudSelectItem Value="@("Rejected")">Отклонено</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="3" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="@LoadData">
+                Применить
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Автор</MudTh>
+            <MudTh>Объект</MudTh>
+            <MudTh>Оценка</MudTh>
+            <MudTh>Отзыв</MudTh>
+            <MudTh>Фото</MudTh>
+            <MudTh>Статус</MudTh>
+            <MudTh>Дата</MudTh>
+            <MudTh>Действия</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                <MudText>@context.AuthorName</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@(context.AuthorCountry ?? "—")</MudText>
+            </MudTd>
+            <MudTd>@context.ObjectName</MudTd>
+            <MudTd>
+                <MudStack Spacing="0">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" />
+                        <MudText><b>@context.RatingOverall</b></MudText>
+                    </MudStack>
+                    <MudText Typo="Typo.caption">Ч: @context.RatingCleanliness Р: @context.RatingLocation</MudText>
+                    <MudText Typo="Typo.caption">С: @context.RatingAccuracy Г: @context.RatingHospitality</MudText>
+                </MudStack>
+            </MudTd>
+            <MudTd Style="max-width:300px">
+                <MudText Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px">
+                    @(context.Text ?? "—")
+                </MudText>
+            </MudTd>
+            <MudTd>@context.PhotoUrls.Count</MudTd>
+            <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+            <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+            <MudTd>
+                @if (context.Status == "PendingModeration")
+                {
+                    <MudStack Row="true" Spacing="1">
+                        <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small"
+                                       OnClick="@(() => ModerateAsync(context, "Published", null))"
+                                       Title="Опубликовать" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Error" Size="Size.Small"
+                                       OnClick="@(() => RejectAsync(context))"
+                                       Title="Отклонить" />
+                    </MudStack>
+                }
+            </MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private MudTable<ReviewDto>? _table;
+    private ReviewFilter _filter = new() { Status = "PendingModeration" };
+    private int _totalCount;
+
+    private async Task<TableData<ReviewDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await ReviewsService.GetReviewsAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<ReviewDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+
+    private async Task ModerateAsync(ReviewDto review, string status, string? reason)
+    {
+        try
+        {
+            await ReviewsService.ModerateReviewAsync(review.Id, new ReviewModerateRequest { Status = status, Reason = reason });
+            review.Status = status;
+            Snackbar.Add("Статус обновлён", Severity.Success);
+            StateHasChanged();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private async Task RejectAsync(ReviewDto review)
+    {
+        var reasons = new[] { "Спам", "Оскорбления", "Нерелевантно", "Другое" };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Отклонить отзыв",
+            new DialogParameters<ConfirmDialog>
+            {
+                { x => x.Message, "Выберите причину отклонения отзыва:" },
+                { x => x.ConfirmText, "Отклонить" },
+                { x => x.ShowCommentField, true },
+                { x => x.CommentLabel, "Причина (спам / оскорбления / нерелевантно / другое)" },
+                { x => x.CommentRequired, true }
+            });
+        var result = await dialog.Result;
+        if (!result!.Canceled)
+            await ModerateAsync(review, "Rejected", result.Data?.ToString());
+    }
+}

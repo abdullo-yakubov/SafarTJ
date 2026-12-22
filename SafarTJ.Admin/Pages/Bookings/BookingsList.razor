@@ -1,0 +1,94 @@
+@page "/admin/bookings"
+@attribute [Authorize(Roles = "Admin")]
+@inject IBookingsApiService BookingsService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+    <MudText Typo="Typo.h5" Class="mb-4">Бронирования</MudText>
+
+    <MudPaper Elevation="1" Class="pa-4">
+        <MudGrid Class="mb-3">
+            <MudItem xs="12" sm="4">
+                <MudSelect @bind-Value="_filter.Status" Label="Статус" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem Value="@("Pending")">Ожидание</MudSelectItem>
+                    <MudSelectItem Value="@("AwaitingPayment")">Ожидает оплаты</MudSelectItem>
+                    <MudSelectItem Value="@("Confirmed")">Подтверждено</MudSelectItem>
+                    <MudSelectItem Value="@("CompletedTrip")">Завершено</MudSelectItem>
+                    <MudSelectItem Value="@("Cancelled")">Отменено</MudSelectItem>
+                    <MudSelectItem Value="@("Expired")">Истекло</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_filter.DateFrom" Label="С" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_filter.DateTo" Label="По" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex align-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="@LoadData">
+                    Применить
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true" Striped="true">
+            <ToolBarContent>
+                <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Турист</MudTh>
+                <MudTh>Объект / Тур</MudTh>
+                <MudTh>Тип</MudTh>
+                <MudTh>Даты</MudTh>
+                <MudTh>Гостей</MudTh>
+                <MudTh>Сумма</MudTh>
+                <MudTh>Статус</MudTh>
+                <MudTh>Создано</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <MudText>@context.TouristName</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.TouristEmail</MudText>
+                </MudTd>
+                <MudTd>@(context.PropertyTitle ?? context.TourTitle ?? "—")</MudTd>
+                <MudTd>@context.BookingType</MudTd>
+                <MudTd>
+                    @if (context.CheckIn.HasValue)
+                    {
+                        @($"{context.CheckIn:dd.MM} – {context.CheckOut:dd.MM.yyyy}")
+                    }
+                    else { <text>—</text> }
+                </MudTd>
+                <MudTd>@context.GuestsCount</MudTd>
+                <MudTd>@context.TotalPrice.ToString("N0") @context.Currency</MudTd>
+                <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+                <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small"
+                                   OnClick="@(() => Navigation.NavigateTo($"/admin/bookings/{context.Id}"))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    </MudPaper>
+
+@code {
+    private MudTable<BookingDto>? _table;
+    private BookingFilter _filter = new();
+    private int _totalCount;
+
+    private async Task<TableData<BookingDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await BookingsService.GetBookingsAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<BookingDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+}

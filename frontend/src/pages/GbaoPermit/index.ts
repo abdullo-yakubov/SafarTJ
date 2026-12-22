@@ -1,0 +1,1 @@
+export { GbaoPermitPage } from './GbaoPermitPage';

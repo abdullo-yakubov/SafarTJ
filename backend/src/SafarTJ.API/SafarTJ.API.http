@@ -1,0 +1,6 @@
+@SafarTJ.API_HostAddress = http://localhost:5033
+
+GET {{SafarTJ.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

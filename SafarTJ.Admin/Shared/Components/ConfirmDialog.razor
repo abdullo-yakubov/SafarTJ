@@ -1,0 +1,44 @@
+@using MudBlazor
+@using Color = MudBlazor.Color
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Class="mr-2" />@Title
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText>@Message</MudText>
+        @if (ShowCommentField)
+        {
+            <MudTextField @bind-Value="Comment" Label="@CommentLabel" Variant="Variant.Outlined"
+                          Lines="3" FullWidth="true" Class="mt-3"
+                          Required="@CommentRequired" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Cancel">Отмена</MudButton>
+        <MudButton Color="@ConfirmColor" Variant="Variant.Filled"
+                   OnClick="@Confirm"
+                   Disabled="@(CommentRequired && ShowCommentField && string.IsNullOrWhiteSpace(Comment))">
+            @ConfirmText
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] MudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public string Title { get; set; } = "Подтверждение";
+    [Parameter] public string Message { get; set; } = "Вы уверены?";
+    [Parameter] public string ConfirmText { get; set; } = "Подтвердить";
+    [Parameter] public Color ConfirmColor { get; set; } = Color.Error;
+    [Parameter] public bool ShowCommentField { get; set; }
+    [Parameter] public string CommentLabel { get; set; } = "Комментарий";
+    [Parameter] public bool CommentRequired { get; set; }
+
+    public string Comment { get; private set; } = string.Empty;
+
+    private void Cancel() => MudDialog.Cancel();
+    private void Confirm() => MudDialog.Close(DialogResult.Ok(Comment));
+}

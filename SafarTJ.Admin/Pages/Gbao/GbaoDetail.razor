@@ -1,0 +1,105 @@
+@page "/admin/gbao/{Id:guid}"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IGbaoApiService GbaoService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => Navigation.NavigateTo("/admin/gbao"))" />
+    <MudText Typo="Typo.h5">GBAO-заявка</MudText>
+</MudStack>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_app != null)
+{
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Данные туриста</MudText>
+                <MudText><b>ФИО:</b> @_app.FullName</MudText>
+                <MudText><b>Гражданство:</b> @_app.Nationality</MudText>
+                <MudText><b>Паспорт:</b> @_app.PassportNumber</MudText>
+                <MudText><b>Email:</b> @_app.TouristEmail</MudText>
+                <MudDivider Class="my-3" />
+                <MudText><b>Даты поездки:</b> @_app.TripStartDate.ToString("dd.MM.yyyy") – @_app.TripEndDate.ToString("dd.MM.yyyy")</MudText>
+                <MudText><b>Маршрут:</b> @(_app.RouteDescription ?? "—")</MudText>
+                <MudDivider Class="my-3" />
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Скан паспорта:</MudText>
+                <img src="@_app.PassportScanUrl" alt="Скан паспорта" style="width:100%;border-radius:4px" />
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Обработка заявки</MudText>
+                <MudText Class="mb-3">Текущий статус: <StatusBadge Status="@_app.Status" /></MudText>
+
+                @if (_app.OperatorComment != null)
+                {
+                    <MudAlert Severity="Severity.Info" Class="mb-3">@_app.OperatorComment</MudAlert>
+                }
+
+                <MudSelect @bind-Value="_newStatus" Label="Изменить статус" Variant="Variant.Outlined" Class="mb-3" FullWidth="true">
+                    <MudSelectItem Value="@("Submitted")">Submitted — Подано</MudSelectItem>
+                    <MudSelectItem Value="@("InReview")">InReview — На рассмотрении</MudSelectItem>
+                    <MudSelectItem Value="@("Approved")">Approved — Одобрено</MudSelectItem>
+                    <MudSelectItem Value="@("Rejected")">Rejected — Отклонено</MudSelectItem>
+                </MudSelect>
+
+                <MudTextField @bind-Value="_operatorComment" Label="Комментарий оператора"
+                              Variant="Variant.Outlined" Lines="3" FullWidth="true" Class="mb-3"
+                              Required="@(_newStatus is "Rejected")" />
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                           OnClick="@SaveStatusAsync"
+                           Disabled="@(string.IsNullOrWhiteSpace(_newStatus) || (_newStatus is "Rejected" && string.IsNullOrWhiteSpace(_operatorComment)))">
+                    Сохранить статус
+                </MudButton>
+
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-3">
+                    При смене статуса туристу будет отправлено уведомление по email.
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private GbaoApplicationDto? _app;
+    private bool _loading = true;
+    private string _newStatus = string.Empty;
+    private string _operatorComment = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _app = await GbaoService.GetApplicationAsync(Id);
+            _newStatus = _app.Status;
+            _operatorComment = _app.OperatorComment ?? string.Empty;
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task SaveStatusAsync()
+    {
+        try
+        {
+            await GbaoService.UpdateStatusAsync(Id, new GbaoStatusRequest
+            {
+                Status = _newStatus,
+                OperatorComment = _operatorComment
+            });
+            _app!.Status = _newStatus;
+            _app.OperatorComment = _operatorComment;
+            Snackbar.Add("Статус обновлён. Уведомление отправлено туристу.", Severity.Success);
+            StateHasChanged();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+}

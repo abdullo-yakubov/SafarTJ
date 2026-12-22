@@ -1,0 +1,157 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@using ApexCharts
+@using Size = MudBlazor.Size
+@inject IPaymentsApiService PaymentsService
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">Dashboard</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-4" />
+}
+else if (_summary != null)
+{
+    <!-- KPI cards -->
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <KpiCard Title="Бронирований за 30 дней" Value="@_summary.BookingsLast30Days.ToString()"
+                     Change="@_summary.BookingsChangePercent" Icon="@Icons.Material.Filled.BookOnline"
+                     Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <KpiCard Title="Выручка (комиссия)" Value="@($"{_summary.RevenueLast30Days:N0} TJS")"
+                     Change="@_summary.RevenueChangePercent" Icon="@Icons.Material.Filled.AttachMoney"
+                     Color="Color.Success" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <AuthorizeView Roles="Admin">
+                <KpiCard Title="Новых партнёров" Value="@_summary.NewPartnersLast30Days.ToString()"
+                         Change="@_summary.PartnersChangePercent" Icon="@Icons.Material.Filled.Group"
+                         Color="Color.Info" />
+            </AuthorizeView>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <KpiCard Title="Активных объявлений" Value="@_summary.ActiveListings.ToString()"
+                     Change="@_summary.ListingsChangePercent" Icon="@Icons.Material.Filled.Home"
+                     Color="Color.Warning" />
+        </MudItem>
+    </MudGrid>
+
+    <!-- Attention block -->
+    <MudGrid Class="mb-4">
+        <MudItem xs="12">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.NotificationImportant" Color="Color.Warning" Class="mr-1" />
+                    Требует внимания
+                </MudText>
+                <MudGrid>
+                    <MudItem xs="12" sm="4">
+                        <MudChip T="string" Icon="@Icons.Material.Filled.Home" Color="Color.Warning"
+                                 OnClick="@(() => Navigation.NavigateTo("/admin/properties?status=PendingReview"))">
+                            Объектов на модерации: @_summary.PendingProperties
+                        </MudChip>
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudChip T="string" Icon="@Icons.Material.Filled.RateReview" Color="Color.Info"
+                                 OnClick="@(() => Navigation.NavigateTo("/admin/reviews?status=PendingModeration"))">
+                            Отзывов на модерации: @_summary.PendingReviews
+                        </MudChip>
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudChip T="string" Icon="@Icons.Material.Filled.Article" Color="Color.Secondary"
+                                 OnClick="@(() => Navigation.NavigateTo("/admin/gbao"))">
+                            GBAO-заявок в обработке: @_summary.PendingGbaoApplications
+                        </MudChip>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Charts -->
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" md="8">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Динамика бронирований</MudText>
+                <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined" Class="mb-3">
+                    <MudButton OnClick="@(async () => await LoadData("7d"))" Color="@(_period == "7d" ? Color.Primary : Color.Default)">7д</MudButton>
+                    <MudButton OnClick="@(async () => await LoadData("30d"))" Color="@(_period == "30d" ? Color.Primary : Color.Default)">30д</MudButton>
+                    <MudButton OnClick="@(async () => await LoadData("90d"))" Color="@(_period == "90d" ? Color.Primary : Color.Default)">90д</MudButton>
+                    <MudButton OnClick="@(async () => await LoadData("1y"))" Color="@(_period == "1y" ? Color.Primary : Color.Default)">Год</MudButton>
+                </MudButtonGroup>
+                <ApexChart TItem="BookingChartPoint" Title="" Height="280">
+                    <ApexPointSeries TItem="BookingChartPoint"
+                                     Items="_summary.BookingsByDay"
+                                     Name="Бронирования"
+                                     SeriesType="SeriesType.Line"
+                                     XValue="@(e => e.Date)"
+                                     YValue="@(e => e.Count)" />
+                </ApexChart>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">По регионам</MudText>
+                <ApexChart TItem="RegionChartPoint" Height="280">
+                    <ApexPointSeries TItem="RegionChartPoint"
+                                     Items="_summary.BookingsByRegion"
+                                     Name="Бронирования"
+                                     SeriesType="SeriesType.Donut"
+                                     XValue="@(e => e.Region)"
+                                     YValue="@(e => e.Count)" />
+                </ApexChart>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Recent bookings -->
+    <MudPaper Elevation="1" Class="pa-4">
+        <MudText Typo="Typo.h6" Class="mb-3">Последние бронирования</MudText>
+        <MudTable Items="_summary.RecentBookings" Dense="true" Hover="true" Striped="true">
+            <HeaderContent>
+                <MudTh>Турист</MudTh>
+                <MudTh>Объект</MudTh>
+                <MudTh>Дата заезда</MudTh>
+                <MudTh>Сумма</MudTh>
+                <MudTh>Статус</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.TouristName</MudTd>
+                <MudTd>@context.ObjectName</MudTd>
+                <MudTd>@(context.CheckIn?.ToString("dd.MM.yyyy") ?? "—")</MudTd>
+                <MudTd>@context.TotalPrice.ToString("N0") TJS</MudTd>
+                <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small"
+                                   OnClick="@(() => Navigation.NavigateTo($"/admin/bookings/{context.Id}"))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+}
+
+@code {
+    private DashboardSummaryDto? _summary;
+    private bool _loading = true;
+    private string _period = "30d";
+
+    protected override async Task OnInitializedAsync() => await LoadData(_period);
+
+    private async Task LoadData(string period)
+    {
+        _period = period;
+        _loading = true;
+        try
+        {
+            _summary = await PaymentsService.GetDashboardSummaryAsync(period);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

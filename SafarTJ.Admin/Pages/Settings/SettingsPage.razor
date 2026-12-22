@@ -1,0 +1,108 @@
+@page "/admin/settings"
+@attribute [Authorize(Roles = "Admin")]
+@inject ISettingsApiService SettingsService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">Настройки системы</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_settings != null)
+{
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Финансовые параметры</MudText>
+
+                <MudNumericField @bind-Value="_settings.CommissionPercent"
+                                 Label="Комиссия платформы (%)" Variant="Variant.Outlined"
+                                 FullWidth="true" Class="mb-3" Min="0" Max="100" Step="0.5m" />
+
+                <MudNumericField @bind-Value="_settings.SoftHoldMinutes"
+                                 Label="Soft-hold (минуты)" Variant="Variant.Outlined"
+                                 FullWidth="true" Class="mb-3" Min="5" Max="60" />
+
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Курсы валют (ручной override)</MudText>
+                <MudGrid>
+                    <MudItem xs="6">
+                        <MudNumericField @bind-Value="_settings.UsdRate" Label="USD/TJS"
+                                         Variant="Variant.Outlined" FullWidth="true" />
+                    </MudItem>
+                    <MudItem xs="6">
+                        <MudNumericField @bind-Value="_settings.EurRate" Label="EUR/TJS"
+                                         Variant="Variant.Outlined" FullWidth="true" />
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Флаги функций</MudText>
+                @foreach (var flag in _settings.FeatureFlags.ToList())
+                {
+                    <MudSwitch Value="@flag.Value"
+                               ValueChanged="@((bool v) => _settings.FeatureFlags[flag.Key] = v)"
+                               Label="@flag.Key" Color="Color.Primary" Class="mb-2" />
+                }
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Chat и PushNotifications — Фаза 2, DirectGbaoIntegration — Фаза 2
+                </MudText>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Поддерживаемые языки</MudText>
+                @foreach (var lang in new[] { "ru", "en", "tj", "fa", "zh" })
+                {
+                    <MudCheckBox Value="@(_settings.SupportedLanguages.Contains(lang))"
+                                 ValueChanged="@((bool v) => ToggleLang(lang, v))"
+                                 Label="@lang" Color="Color.Primary" />
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4"
+               StartIcon="@Icons.Material.Filled.Save"
+               OnClick="@SaveAsync" Disabled="_saving">
+        @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+        Сохранить настройки
+    </MudButton>
+}
+
+@code {
+    private AppSettingsDto? _settings;
+    private bool _loading = true;
+    private bool _saving = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _settings = await SettingsService.GetSettingsAsync(); }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void ToggleLang(string lang, bool enabled)
+    {
+        if (_settings == null) return;
+        if (enabled && !_settings.SupportedLanguages.Contains(lang))
+            _settings.SupportedLanguages.Add(lang);
+        else if (!enabled)
+            _settings.SupportedLanguages.Remove(lang);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_settings == null) return;
+        _saving = true;
+        try
+        {
+            await SettingsService.SaveSettingsAsync(_settings);
+            Snackbar.Add("Настройки сохранены", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _saving = false; }
+    }
+}

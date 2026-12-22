@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SafarTJ.API/SafarTJ.API.csproj" />
+    <Project Path="src/SafarTJ.Application/SafarTJ.Application.csproj" />
+    <Project Path="src/SafarTJ.Domain/SafarTJ.Domain.csproj" />
+    <Project Path="src/SafarTJ.Infrastructure/SafarTJ.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SafarTJ.Tests/SafarTJ.Tests.csproj" />
+  </Folder>
+</Solution>

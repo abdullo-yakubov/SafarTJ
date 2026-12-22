@@ -1,0 +1,114 @@
+@page "/admin/content"
+@attribute [Authorize(Roles = "Admin")]
+@inject ISettingsApiService SettingsService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">Контент (CMS)</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="1" Class="pa-3">
+                <MudText Typo="Typo.h6" Class="mb-2">Страницы</MudText>
+                <MudList T="ContentPageDto" @bind-SelectedValue="_selectedPage">
+                    @foreach (var cp in _pages)
+                    {
+                        <MudListItem T="ContentPageDto" Value="cp"
+                                     OnClick="@(() => SelectPage(cp))">
+                            <MudStack Spacing="0">
+                                <MudText>@cp.TitleRu</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@cp.Slug</MudText>
+                            </MudStack>
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="8">
+            @if (_selectedPage != null)
+            {
+                <MudPaper Elevation="1" Class="pa-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">Редактирование: @_selectedPage.Slug</MudText>
+
+                    <MudTabs>
+                        <MudTabPanel Text="RU">
+                            <MudTextField @bind-Value="_selectedPage.TitleRu" Label="Заголовок (RU)"
+                                          Variant="Variant.Outlined" FullWidth="true" Class="mb-3 mt-3" />
+                            <MudTextField @bind-Value="_selectedPage.ContentRu" Label="Контент (HTML/RU)"
+                                          Variant="Variant.Outlined" Lines="12" FullWidth="true" />
+                        </MudTabPanel>
+                        <MudTabPanel Text="EN">
+                            <MudTextField @bind-Value="_selectedPage.TitleEn" Label="Заголовок (EN)"
+                                          Variant="Variant.Outlined" FullWidth="true" Class="mb-3 mt-3" />
+                            <MudTextField @bind-Value="_selectedPage.ContentEn" Label="Контент (HTML/EN)"
+                                          Variant="Variant.Outlined" Lines="12" FullWidth="true" />
+                        </MudTabPanel>
+                        <MudTabPanel Text="TJ">
+                            <MudTextField @bind-Value="_selectedPage.TitleTj" Label="Заголовок (TJ)"
+                                          Variant="Variant.Outlined" FullWidth="true" Class="mb-3 mt-3" />
+                            <MudTextField @bind-Value="_selectedPage.ContentTj" Label="Контент (HTML/TJ)"
+                                          Variant="Variant.Outlined" Lines="12" FullWidth="true" />
+                        </MudTabPanel>
+                    </MudTabs>
+
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">
+                        Последнее обновление: @_selectedPage.UpdatedAt.ToString("dd.MM.yyyy HH:mm")
+                    </MudText>
+
+                    <MudText Typo="Typo.caption" Color="Color.Warning" Class="mt-1">
+                        Примечание: WYSIWYG-редактор (Quill через JS-interop) — TODO: not implemented — см. README.
+                        Контент вводится как HTML.
+                    </MudText>
+
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="@SavePageAsync" Disabled="_saving">
+                        @if (_saving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                        Сохранить
+                    </MudButton>
+                </MudPaper>
+            }
+            else
+            {
+                <MudPaper Elevation="0" Class="pa-8 d-flex align-center justify-center">
+                    <MudText Color="Color.Secondary">Выберите страницу для редактирования</MudText>
+                </MudPaper>
+            }
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private List<ContentPageDto> _pages = [];
+    private ContentPageDto? _selectedPage;
+    private bool _loading = true;
+    private bool _saving = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _pages = await SettingsService.GetContentPagesAsync(); }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void SelectPage(ContentPageDto page) => _selectedPage = page;
+
+    private async Task SavePageAsync()
+    {
+        if (_selectedPage == null) return;
+        _saving = true;
+        try
+        {
+            await SettingsService.SaveContentPageAsync(_selectedPage);
+            Snackbar.Add("Страница сохранена", Severity.Success);
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _saving = false; }
+    }
+}

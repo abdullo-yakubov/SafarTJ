@@ -1,0 +1,132 @@
+@page "/admin/routes"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IRoutesApiService RoutesService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h5" Class="mb-4">Маршруты и POI</MudText>
+
+<MudTabs Elevation="1" Rounded="true">
+    <MudTabPanel Text="Маршруты">
+        @if (_routesLoading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+        }
+        else
+        {
+            <MudTable Items="_routes" Dense="true" Hover="true" Striped="true" Class="mt-4">
+                <HeaderContent>
+                    <MudTh>Название</MudTh>
+                    <MudTh>Регион</MudTh>
+                    <MudTh>Сложность</MudTh>
+                    <MudTh>Дней</MudTh>
+                    <MudTh>Статус</MudTh>
+                    <MudTh>Последнее обновление</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudText>@context.Name</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @(context.Description?.Length > 60 ? context.Description[..60] + "…" : context.Description)
+                        </MudText>
+                    </MudTd>
+                    <MudTd>@context.Region</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="@GetDifficultyColor(context.Difficulty)">
+                            @context.Difficulty
+                        </MudChip>
+                    </MudTd>
+                    <MudTd>@context.EstimatedDays</MudTd>
+                    <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+                    <MudTd>
+                        @if (context.StatusUpdates.Any())
+                        {
+                            var latest = context.StatusUpdates.MaxBy(u => u.CreatedAt)!;
+                            @($"{latest.CreatedAt:dd.MM.yyyy} · {latest.ReportedBy}")
+                        }
+                        else { <text>—</text> }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudTabPanel>
+
+    <MudTabPanel Text="Очередь POI на верификацию">
+        @if (_locationsLoading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+        }
+        else if (_pendingLocations.Count == 0)
+        {
+            <MudAlert Severity="Severity.Success" Class="mt-4">Нет точек, ожидающих верификации</MudAlert>
+        }
+        else
+        {
+            <MudTable Items="_pendingLocations" Dense="true" Hover="true" Class="mt-4">
+                <HeaderContent>
+                    <MudTh>Название</MudTh>
+                    <MudTh>Тип</MudTh>
+                    <MudTh>Регион</MudTh>
+                    <MudTh>Координаты</MudTh>
+                    <MudTh>Описание</MudTh>
+                    <MudTh>Добавлено</MudTh>
+                    <MudTh>Действия</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.Name</MudTd>
+                    <MudTd>@context.Type</MudTd>
+                    <MudTd>@context.Region</MudTd>
+                    <MudTd>@context.Lat.ToString("F4"), @context.Lng.ToString("F4")</MudTd>
+                    <MudTd>@(context.Description ?? "—")</MudTd>
+                    <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+                    <MudTd>
+                        <MudStack Row="true" Spacing="1">
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small"
+                                           OnClick="@(() => VerifyLocation(context, true))" Title="Подтвердить" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Error" Size="Size.Small"
+                                           OnClick="@(() => VerifyLocation(context, false))" Title="Отклонить" />
+                        </MudStack>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private List<RouteDto> _routes = [];
+    private List<LocationDto> _pendingLocations = [];
+    private bool _routesLoading = true;
+    private bool _locationsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var routesTask = RoutesService.GetRoutesAsync();
+        var locationsTask = RoutesService.GetPendingLocationsAsync();
+
+        _routes = await routesTask;
+        _routesLoading = false;
+
+        _pendingLocations = await locationsTask;
+        _locationsLoading = false;
+    }
+
+    private async Task VerifyLocation(LocationDto loc, bool verified)
+    {
+        try
+        {
+            await RoutesService.VerifyLocationAsync(loc.Id, verified);
+            _pendingLocations.Remove(loc);
+            Snackbar.Add(verified ? "POI подтверждена" : "POI отклонена", Severity.Success);
+            StateHasChanged();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private static Color GetDifficultyColor(string d) => d switch
+    {
+        "Easy" => Color.Success,
+        "Medium" => Color.Warning,
+        "Hard" => Color.Error,
+        _ => Color.Default
+    };
+}

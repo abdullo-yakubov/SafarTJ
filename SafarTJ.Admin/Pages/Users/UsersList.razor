@@ -1,0 +1,147 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@inject IUsersApiService UsersService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">Пользователи</MudText>
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="4">
+            <MudTextField @bind-Value="_filter.Search" Label="Поиск по имени / email" Variant="Variant.Outlined"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search"
+                          OnKeyUp="@SearchOnEnter" Clearable="true" OnClearButtonClick="@ClearSearch" />
+        </MudItem>
+        <MudItem xs="6" sm="3">
+            <MudSelect @bind-Value="_filter.Role" Label="Роль" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("Tourist")">Турист</MudSelectItem>
+                <MudSelectItem Value="@("Partner")">Партнёр</MudSelectItem>
+                <MudSelectItem Value="@("Moderator")">Модератор</MudSelectItem>
+                <MudSelectItem Value="@("Admin")">Администратор</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="3">
+            <MudSelect @bind-Value="_filter.Status" Label="Статус" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("Active")">Активен</MudSelectItem>
+                <MudSelectItem Value="@("Blocked")">Заблокирован</MudSelectItem>
+                <MudSelectItem Value="@("PendingVerification")">Ожидает верификации</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       OnClick="@LoadData" StartIcon="@Icons.Material.Filled.FilterList">
+                Применить
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true" Striped="true"
+              RowsPerPage="@_filter.PageSize">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+            <MudSpacer />
+            <MudSelect @bind-Value="_filter.PageSize" Label="Строк" Variant="Variant.Text"
+                       Style="width:80px" Dense="true">
+                <MudSelectItem Value="25">25</MudSelectItem>
+                <MudSelectItem Value="50">50</MudSelectItem>
+                <MudSelectItem Value="100">100</MudSelectItem>
+            </MudSelect>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Имя</MudTh>
+            <MudTh>Email</MudTh>
+            <MudTh>Роль</MudTh>
+            <MudTh>Статус</MudTh>
+            <MudTh>Страна</MudTh>
+            <MudTh>Зарегистрирован</MudTh>
+            <MudTh>Действия</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudAvatar Size="Size.Small" Color="Color.Primary">
+                        @context.FirstName[0]
+                    </MudAvatar>
+                    @context.FullName
+                </MudStack>
+            </MudTd>
+            <MudTd>@context.Email</MudTd>
+            <MudTd>
+                <MudChip T="string" Size="Size.Small" Color="Color.Info">@context.PrimaryRole</MudChip>
+            </MudTd>
+            <MudTd>
+                <MudSwitch Value="@(context.Status == "Active")"
+                           Color="Color.Success"
+                           ValueChanged="@((bool v) => ToggleStatus(context, v))"
+                           Label="@(context.Status == "Active" ? "Активен" : "Заблокирован")" />
+            </MudTd>
+            <MudTd>@(context.CountryCode ?? "—")</MudTd>
+            <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small"
+                               OnClick="@(() => Navigation.NavigateTo($"/admin/users/{context.Id}"))"
+                               Title="Просмотр" />
+            </MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private MudTable<UserDto>? _table;
+    private UserFilter _filter = new();
+    private int _totalCount;
+
+    private async Task<TableData<UserDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await UsersService.GetUsersAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<UserDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+
+    private void SearchOnEnter(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") _ = LoadData();
+    }
+
+    private void ClearSearch()
+    {
+        _filter.Search = null;
+        _ = LoadData();
+    }
+
+    private async Task ToggleStatus(UserDto user, bool active)
+    {
+        var newStatus = active ? "Active" : "Blocked";
+        var verb = active ? "разблокировать" : "заблокировать";
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>($"{verb.FirstCharToUpper()} пользователя",
+            new DialogParameters<ConfirmDialog>
+            {
+                { x => x.Message, $"Вы уверены, что хотите {verb} пользователя {user.FullName}?" },
+                { x => x.ConfirmText, active ? "Разблокировать" : "Заблокировать" },
+                { x => x.ConfirmColor, active ? Color.Success : Color.Error }
+            });
+        var result = await dialog.Result;
+        if (!result!.Canceled)
+        {
+            try
+            {
+                await UsersService.UpdateUserStatusAsync(user.Id, new UserStatusRequest { Status = newStatus });
+                user.Status = newStatus;
+                Snackbar.Add($"Пользователь {verb}н", Severity.Success);
+            }
+            catch (ApiException ex)
+            {
+                Snackbar.Add(ex.Message, Severity.Error);
+            }
+        }
+    }
+}

@@ -1,0 +1,49 @@
+@using MudBlazor
+@using Color = MudBlazor.Color
+
+<MudChip T="string" Size="Size.Small" Color="@GetColor()" Variant="Variant.Filled">@GetLabel()</MudChip>
+
+@code {
+    [Parameter] public string Status { get; set; } = string.Empty;
+
+    private Color GetColor() => Status switch
+    {
+        "Active" or "Published" or "Confirmed" or "Captured" or "Approved" or "Open" or "Verified" => Color.Success,
+        "Pending" or "PendingReview" or "PendingModeration" or "Submitted" or "Initiated" or "Authorized" => Color.Warning,
+        "InReview" or "AwaitingPayment" or "Caution" => Color.Info,
+        "Blocked" or "Rejected" or "Cancelled" or "Failed" or "Expired" or "Closed" => Color.Error,
+        "Draft" or "Archived" or "Refunded" or "CompletedTrip" => Color.Default,
+        _ => Color.Default
+    };
+
+    private string GetLabel() => Status switch
+    {
+        "Active" => "Активен",
+        "Blocked" => "Заблокирован",
+        "PendingVerification" => "Ожидает верификации",
+        "Published" => "Опубликован",
+        "PendingReview" => "На модерации",
+        "Rejected" => "Отклонён",
+        "Draft" => "Черновик",
+        "Archived" => "В архиве",
+        "Pending" => "Ожидание",
+        "AwaitingPayment" => "Ожидает оплаты",
+        "Confirmed" => "Подтверждено",
+        "CompletedTrip" => "Поездка завершена",
+        "Cancelled" => "Отменено",
+        "Expired" => "Истекло",
+        "Refunded" => "Возврат",
+        "PendingModeration" => "На модерации",
+        "Submitted" => "Подано",
+        "InReview" => "На рассмотрении",
+        "Approved" => "Одобрено",
+        "Initiated" => "Инициирован",
+        "Authorized" => "Авторизован",
+        "Captured" => "Оплачен",
+        "Failed" => "Ошибка",
+        "Open" => "Открыт",
+        "Closed" => "Закрыт",
+        "Caution" => "Осторожно",
+        _ => Status
+    };
+}

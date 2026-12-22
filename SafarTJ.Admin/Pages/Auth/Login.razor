@@ -1,0 +1,86 @@
+@page "/login"
+@layout EmptyLayout
+@inject IAuthApiService AuthService
+@inject AdminAuthStateProvider AuthState
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="d-flex align-center justify-center" Style="min-height:100vh">
+    <MudCard Elevation="4" Style="width:100%;max-width:420px">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Align="Align.Center" Color="Color.Primary">
+                    <MudIcon Icon="@Icons.Material.Filled.Flight" Class="mr-1" />SafarTJ Admin
+                </MudText>
+                <MudText Typo="Typo.body2" Align="Align.Center" Class="mt-1" Color="Color.Secondary">
+                    Панель управления
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudTextField @bind-Value="_email" Label="Email" Variant="Variant.Outlined"
+                          InputType="InputType.Email" Class="mb-3" FullWidth="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Email" />
+            <MudTextField @bind-Value="_password" Label="Пароль" Variant="Variant.Outlined"
+                          InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                          FullWidth="true"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPassword ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)"
+                          OnAdornmentClick="@(() => _showPassword = !_showPassword)" />
+        </MudCardContent>
+        <MudCardActions Class="px-4 pb-4 d-flex flex-column gap-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       OnClick="@LoginAsync" Disabled="_loading">
+                @if (_loading)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                }
+                Войти
+            </MudButton>
+            <MudText Typo="Typo.caption" Align="Align.Center" Color="Color.Secondary">
+                Только для Администраторов и Модераторов
+            </MudText>
+        </MudCardActions>
+    </MudCard>
+</MudContainer>
+
+@code {
+    private string _email = string.Empty;
+    private string _password = string.Empty;
+    private bool _loading = false;
+    private bool _showPassword = false;
+
+    private async Task LoginAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password))
+        {
+            Snackbar.Add("Введите email и пароль", Severity.Warning);
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            var result = await AuthService.LoginAsync(new LoginRequest { Email = _email, Password = _password });
+            var claims = await AuthService.GetCurrentUserAsync();
+            if (claims != null)
+            {
+                AuthState.NotifyLogin(claims);
+                Navigation.NavigateTo("/admin");
+            }
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

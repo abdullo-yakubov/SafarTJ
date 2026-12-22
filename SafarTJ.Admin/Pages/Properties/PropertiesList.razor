@@ -1,0 +1,123 @@
+@page "/admin/properties"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IPropertiesApiService PropertiesService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">Объекты размещения</MudText>
+
+<MudTabs Elevation="1" Rounded="true" Class="mb-4" ActivePanelIndexChanged="@OnTabChanged">
+    <MudTabPanel Text="Все" />
+    <MudTabPanel Text="На модерации" />
+    <MudTabPanel Text="Опубликованные" />
+    <MudTabPanel Text="Отклонённые" />
+    <MudTabPanel Text="В архиве" />
+</MudTabs>
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="6">
+            <MudTextField @bind-Value="_filter.Search" Label="Поиск" Variant="Variant.Outlined"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search"
+                          Clearable="true" OnClearButtonClick="@LoadData" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudSelect @bind-Value="_filter.Region" Label="Регион" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("ГБАО")">ГБАО</MudSelectItem>
+                <MudSelectItem Value="@("Душанбе")">Душанбе</MudSelectItem>
+                <MudSelectItem Value="@("Согдийская область")">Согдийская область</MudSelectItem>
+                <MudSelectItem Value="@("Хатлон")">Хатлон</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                       OnClick="@LoadData">Применить</MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true" Striped="true">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Фото</MudTh>
+            <MudTh>Название</MudTh>
+            <MudTh>Партнёр</MudTh>
+            <MudTh>Регион</MudTh>
+            <MudTh>Цена/ночь</MudTh>
+            <MudTh>Статус</MudTh>
+            <MudTh>Рейтинг</MudTh>
+            <MudTh>Создан</MudTh>
+            <MudTh>Действия</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                @if (context.CoverPhotoUrl != null)
+                {
+                    <MudImage Src="@context.CoverPhotoUrl" Alt="фото" Width="60" Height="40"
+                              ObjectFit="ObjectFit.Cover" Class="rounded" />
+                }
+                else
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.Image" Color="Color.Secondary" />
+                }
+            </MudTd>
+            <MudTd>
+                <MudText>@context.TitleRu</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Type</MudText>
+            </MudTd>
+            <MudTd>@context.PartnerName</MudTd>
+            <MudTd>@context.Region</MudTd>
+            <MudTd>@context.PricePerNight.ToString("N0") @context.Currency</MudTd>
+            <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+            <MudTd>
+                @if (context.ReviewsCount > 0)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">@context.RatingAvg (@context.ReviewsCount)</MudText>
+                    </MudStack>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">—</MudText>
+                }
+            </MudTd>
+            <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Size="Size.Small"
+                               OnClick="@(() => Navigation.NavigateTo($"/admin/properties/{context.Id}/review"))"
+                               Title="Просмотр / Модерация" />
+            </MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private MudTable<PropertyDto>? _table;
+    private PropertyFilter _filter = new();
+    private int _totalCount;
+
+    private static readonly string?[] TabStatuses = [null, "PendingReview", "Published", "Rejected", "Archived"];
+
+    private void OnTabChanged(int index)
+    {
+        _filter.Status = TabStatuses[index];
+        _ = LoadData();
+    }
+
+    private async Task<TableData<PropertyDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await PropertiesService.GetPropertiesAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<PropertyDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+}

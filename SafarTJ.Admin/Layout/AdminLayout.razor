@@ -1,0 +1,85 @@
+@inherits LayoutComponentBase
+@inject IAuthApiService AuthService
+@inject AdminAuthStateProvider AuthState
+@inject NavigationManager Navigation
+
+<MudThemeProvider Theme="_theme" @bind-IsDarkMode="_isDark" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<AuthorizeView>
+    <Authorized>
+        <MudLayout>
+            <MudAppBar Elevation="1" Dense="true">
+                <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit"
+                               Edge="Edge.Start" OnClick="@ToggleDrawer" />
+                <MudBreadcrumbs Items="_breadcrumbs" Class="ml-2" />
+                <MudSpacer />
+                <MudTooltip Text="@(_isDark ? "Светлая тема" : "Тёмная тема")">
+                    <MudIconButton Icon="@(_isDark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                                   Color="Color.Inherit" OnClick="@ToggleTheme" />
+                </MudTooltip>
+                <MudMenu Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit" Direction="Direction.Bottom" OffsetY="true">
+                    <MudMenuItem Icon="@Icons.Material.Filled.Person">@context.User.Identity?.Name</MudMenuItem>
+                    <MudDivider />
+                    <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="@Logout">Выйти</MudMenuItem>
+                </MudMenu>
+            </MudAppBar>
+
+            <MudDrawer @bind-Open="_drawerOpen" Elevation="2" ClipMode="DrawerClipMode.Always">
+                <MudDrawerHeader>
+                    <MudText Typo="Typo.h6" Color="Color.Primary">
+                        <MudIcon Icon="@Icons.Material.Filled.Flight" Class="mr-1" />SafarTJ Admin
+                    </MudText>
+                </MudDrawerHeader>
+                <NavMenu />
+            </MudDrawer>
+
+            <MudMainContent>
+                <MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="mt-4 mb-8">
+                    @Body
+                </MudContainer>
+            </MudMainContent>
+        </MudLayout>
+    </Authorized>
+    <NotAuthorized>
+        @Body
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _isDark = false;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("SafarTJ", href: "/admin", icon: Icons.Material.Filled.Home)
+    ];
+
+    private readonly MudTheme _theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#1E7F3E",
+            Secondary = "#D4A017",
+            AppbarBackground = "#1E7F3E"
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#3CB371",
+            Secondary = "#D4A017",
+            AppbarBackground = "#1A1A2E"
+        }
+    };
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+    private void ToggleTheme() => _isDark = !_isDark;
+
+    private async Task Logout()
+    {
+        await AuthService.LogoutAsync();
+        AuthState.NotifyLogout();
+        Navigation.NavigateTo("/login");
+    }
+}

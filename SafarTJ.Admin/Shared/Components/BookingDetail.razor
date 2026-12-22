@@ -1,0 +1,127 @@
+@inject IBookingsApiService BookingsService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => Navigation.NavigateTo("/admin/bookings"))" />
+    <MudText Typo="Typo.h5">Бронирование</MudText>
+</MudStack>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_booking != null)
+{
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Детали бронирования</MudText>
+                <MudText><b>Тип:</b> @_booking.BookingType</MudText>
+                <MudText><b>Объект:</b> @(_booking.PropertyTitle ?? _booking.TourTitle ?? "—")</MudText>
+                <MudText><b>Турист:</b> @_booking.TouristName (@_booking.TouristEmail)</MudText>
+                <MudText><b>Даты:</b> @(_booking.CheckIn?.ToString("dd.MM.yyyy") ?? "—") – @(_booking.CheckOut?.ToString("dd.MM.yyyy") ?? "—")</MudText>
+                <MudText><b>Гостей:</b> @_booking.GuestsCount</MudText>
+                <MudText><b>Сумма:</b> @_booking.TotalPrice.ToString("N0") @_booking.Currency</MudText>
+                <MudText Class="mt-2"><b>Статус:</b> <StatusBadge Status="@_booking.Status" /></MudText>
+                @if (_booking.GuestComment != null)
+                {
+                    <MudText Class="mt-2"><b>Комментарий гостя:</b> @_booking.GuestComment</MudText>
+                }
+            </MudPaper>
+
+            @if (_booking.Payment != null)
+            {
+                <MudPaper Elevation="1" Class="pa-4 mb-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">Платёж</MudText>
+                    <MudText><b>Провайдер:</b> @_booking.Payment.Provider</MudText>
+                    <MudText><b>Сумма:</b> @_booking.Payment.Amount.ToString("N0") TJS</MudText>
+                    <MudText><b>Комиссия:</b> @_booking.Payment.CommissionAmount.ToString("N2") TJS</MudText>
+                    <MudText><b>Статус:</b> <StatusBadge Status="@_booking.Payment.Status" /></MudText>
+                    <MudText><b>Дата:</b> @_booking.Payment.CreatedAt.ToString("dd.MM.yyyy HH:mm")</MudText>
+                </MudPaper>
+            }
+
+            <AuthorizeView Roles="Admin">
+                @if (_booking.Status is "Confirmed" or "AwaitingPayment")
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" FullWidth="true"
+                               StartIcon="@Icons.Material.Filled.Cancel"
+                               OnClick="@CancelAsync">
+                        Принудительная отмена с возвратом средств
+                    </MudButton>
+                }
+            </AuthorizeView>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">История статусов</MudText>
+                <MudTimeline>
+                    @foreach (var h in _booking.StatusHistory.OrderBy(x => x.ChangedAt))
+                    {
+                        <MudTimelineItem Color="Color.Primary" Size="Size.Small">
+                            <ItemContent>
+                                <MudStack Spacing="0">
+                                    <StatusBadge Status="@h.Status" />
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        @h.ChangedAt.ToString("dd.MM.yyyy HH:mm")
+                                        @if (h.ChangedBy != null) { <text> · @h.ChangedBy</text> }
+                                    </MudText>
+                                    @if (h.Comment != null)
+                                    {
+                                        <MudText Typo="Typo.body2">@h.Comment</MudText>
+                                    }
+                                </MudStack>
+                            </ItemContent>
+                        </MudTimelineItem>
+                    }
+                    @if (!_booking.StatusHistory.Any())
+                    {
+                        <MudText Color="Color.Secondary">История пуста</MudText>
+                    }
+                </MudTimeline>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid BookingId { get; set; }
+    private BookingDto? _booking;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _booking = await BookingsService.GetBookingAsync(BookingId); }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task CancelAsync()
+    {
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Принудительная отмена",
+            new DialogParameters<ConfirmDialog>
+            {
+                { x => x.Message, "Отмена приведёт к возврату средств туристу. Это действие будет зафиксировано в журнале." },
+                { x => x.ConfirmText, "Отменить бронирование" },
+                { x => x.ShowCommentField, true },
+                { x => x.CommentLabel, "Причина отмены (обязательно)" },
+                { x => x.CommentRequired, true }
+            });
+        var result = await dialog.Result;
+        if (!result!.Canceled)
+        {
+            try
+            {
+                var comment = result.Data?.ToString() ?? string.Empty;
+                await BookingsService.CancelBookingAsync(_booking!.Id, new BookingCancelRequest { Reason = comment });
+                _booking!.Status = "Cancelled";
+                Snackbar.Add("Бронирование отменено", Severity.Warning);
+                StateHasChanged();
+            }
+            catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        }
+    }
+}

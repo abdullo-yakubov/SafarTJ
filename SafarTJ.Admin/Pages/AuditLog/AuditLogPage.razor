@@ -1,0 +1,85 @@
+@page "/admin/audit-log"
+@attribute [Authorize(Roles = "Admin")]
+@inject IAuditLogApiService AuditLogService
+
+<MudText Typo="Typo.h5" Class="mb-4">Журнал действий</MudText>
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="3">
+            <MudTextField @bind-Value="_filter.Action" Label="Действие" Variant="Variant.Outlined"
+                          Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudSelect @bind-Value="_filter.EntityType" Label="Тип сущности" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("User")">Пользователь</MudSelectItem>
+                <MudSelectItem Value="@("Property")">Объект размещения</MudSelectItem>
+                <MudSelectItem Value="@("Booking")">Бронирование</MudSelectItem>
+                <MudSelectItem Value="@("Review")">Отзыв</MudSelectItem>
+                <MudSelectItem Value="@("GbaoApplication")">GBAO-заявка</MudSelectItem>
+                <MudSelectItem Value="@("AppSettings")">Настройки</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="2">
+            <MudDatePicker @bind-Date="_filter.DateFrom" Label="С" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="6" sm="2">
+            <MudDatePicker @bind-Date="_filter.DateTo" Label="По" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="@LoadData">
+                Применить
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true" Striped="true">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1">Всего записей: @_totalCount</MudText>
+            <MudSpacer />
+            <MudText Typo="Typo.caption" Color="Color.Warning">Только просмотр — редактирование недоступно</MudText>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Дата / Время</MudTh>
+            <MudTh>Пользователь</MudTh>
+            <MudTh>Действие</MudTh>
+            <MudTh>Тип сущности</MudTh>
+            <MudTh>ID сущности</MudTh>
+            <MudTh>IP-адрес</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy HH:mm:ss")</MudTd>
+            <MudTd>@(context.UserName ?? "Система")</MudTd>
+            <MudTd><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@context.Action</MudChip></MudTd>
+            <MudTd>@context.EntityType</MudTd>
+            <MudTd>
+                @if (context.EntityId.HasValue)
+                {
+                    <MudText Typo="Typo.caption">@context.EntityId.Value.ToString()[..8]…</MudText>
+                }
+                else { <text>—</text> }
+            </MudTd>
+            <MudTd>@(context.IpAddress ?? "—")</MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private MudTable<AuditLogDto>? _table;
+    private AuditLogFilter _filter = new();
+    private int _totalCount;
+
+    private async Task<TableData<AuditLogDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await AuditLogService.GetAuditLogAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<AuditLogDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+}

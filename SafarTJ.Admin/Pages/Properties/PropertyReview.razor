@@ -1,0 +1,158 @@
+@page "/admin/properties/{Id:guid}/review"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IPropertiesApiService PropertiesService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => Navigation.NavigateTo("/admin/properties"))" />
+    <MudText Typo="Typo.h5">Модерация объявления</MudText>
+</MudStack>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_property != null)
+{
+    <MudGrid>
+        <!-- Left: property preview -->
+        <MudItem xs="12" md="7">
+            <MudPaper Elevation="1" Class="pa-4 mb-4">
+                <MudText Typo="Typo.h6" Class="mb-2">@_property.TitleRu</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
+                    @_property.Type · @_property.Region · @_property.AddressText
+                </MudText>
+
+                @if (_property.PhotoUrls.Count > 0 || _property.CoverPhotoUrl != null)
+                {
+                    <MudCarousel ItemsSource="@GetPhotoUrls()" AutoCycle="false" Style="height:240px" Class="mb-3">
+                        <ItemTemplate>
+                            <img src="@context" alt="фото" style="width:100%;height:100%;object-fit:cover" />
+                        </ItemTemplate>
+                    </MudCarousel>
+                }
+
+                <MudGrid Class="mb-3">
+                    <MudItem xs="4">
+                        <MudText Typo="Typo.caption">Цена/ночь</MudText>
+                        <MudText Typo="Typo.h6">@_property.PricePerNight.ToString("N0") @_property.Currency</MudText>
+                    </MudItem>
+                    <MudItem xs="4">
+                        <MudText Typo="Typo.caption">Вместимость</MudText>
+                        <MudText Typo="Typo.h6">@_property.Capacity чел.</MudText>
+                    </MudItem>
+                    <MudItem xs="4">
+                        <MudText Typo="Typo.caption">Политика отмены</MudText>
+                        <MudText Typo="Typo.h6">@_property.CancellationPolicy</MudText>
+                    </MudItem>
+                </MudGrid>
+
+                <MudText Typo="Typo.subtitle2" Class="mb-1">Описание (RU)</MudText>
+                <MudText Class="mb-3">@_property.DescriptionRu</MudText>
+
+                @if (_property.Amenities.Count > 0)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Удобства</MudText>
+                    <MudChipSet T="string">
+                        @foreach (var a in _property.Amenities)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@a</MudChip>
+                        }
+                    </MudChipSet>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <!-- Right: moderation panel -->
+        <MudItem xs="12" md="5">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Чек-лист модератора</MudText>
+
+                <MudCheckBox @bind-Value="_check1" Label="Фото соответствуют описанию" Color="Color.Primary" />
+                <MudCheckBox @bind-Value="_check2" Label="Цена адекватна для региона" Color="Color.Primary" />
+                <MudCheckBox @bind-Value="_check3" Label="Нет запрещённого контента" Color="Color.Primary" />
+                <MudCheckBox @bind-Value="_check4" Label="Заполнены обязательные поля" Color="Color.Primary" />
+                <MudCheckBox @bind-Value="_check5" Label="Описание информативно" Color="Color.Primary" />
+
+                <MudDivider Class="my-3" />
+
+                <MudTextField @bind-Value="_rejectReason" Label="Причина отказа (обязательно при отклонении)"
+                              Variant="Variant.Outlined" Lines="3" FullWidth="true" Class="mb-3" />
+
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
+                    Партнёр: @_property.PartnerName · Создан: @_property.CreatedAt.ToString("dd.MM.yyyy")
+                </MudText>
+                <MudText Class="mb-3">
+                    Текущий статус: <StatusBadge Status="@_property.Status" />
+                </MudText>
+
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Check"
+                               OnClick="@PublishAsync" Disabled="@(!AllChecked)"
+                               FullWidth="true">
+                        Опубликовать
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Close"
+                               OnClick="@RejectAsync"
+                               Disabled="@(string.IsNullOrWhiteSpace(_rejectReason))"
+                               FullWidth="true">
+                        Отклонить
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private PropertyDto? _property;
+    private bool _loading = true;
+    private bool _check1, _check2, _check3, _check4, _check5;
+    private string _rejectReason = string.Empty;
+
+    private bool AllChecked => _check1 && _check2 && _check3 && _check4 && _check5;
+
+    private List<string> GetPhotoUrls()
+    {
+        var urls = new List<string>(_property!.PhotoUrls);
+        if (_property.CoverPhotoUrl != null && !urls.Contains(_property.CoverPhotoUrl))
+            urls.Insert(0, _property.CoverPhotoUrl);
+        return urls;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _property = await PropertiesService.GetPropertyAsync(Id); }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private async Task PublishAsync()
+    {
+        try
+        {
+            await PropertiesService.ModeratePropertyAsync(Id, new PropertyModerateRequest { Status = "Published" });
+            Snackbar.Add("Объявление опубликовано", Severity.Success);
+            Navigation.NavigateTo("/admin/properties");
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private async Task RejectAsync()
+    {
+        try
+        {
+            await PropertiesService.ModeratePropertyAsync(Id, new PropertyModerateRequest
+            {
+                Status = "Rejected",
+                Reason = _rejectReason
+            });
+            Snackbar.Add("Объявление отклонено", Severity.Warning);
+            Navigation.NavigateTo("/admin/properties");
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+}

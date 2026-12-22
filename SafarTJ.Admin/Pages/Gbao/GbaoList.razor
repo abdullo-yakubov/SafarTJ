@@ -1,0 +1,81 @@
+@page "/admin/gbao"
+@attribute [Authorize(Roles = "Admin,Moderator")]
+@inject IGbaoApiService GbaoService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudText Typo="Typo.h5" Class="mb-4">GBAO-заявки</MudText>
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudGrid Class="mb-3">
+        <MudItem xs="12" sm="4">
+            <MudSelect @bind-Value="_filter.Status" Label="Статус" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem Value="@("Submitted")">Подано</MudSelectItem>
+                <MudSelectItem Value="@("InReview")">На рассмотрении</MudSelectItem>
+                <MudSelectItem Value="@("Approved")">Одобрено</MudSelectItem>
+                <MudSelectItem Value="@("Rejected")">Отклонено</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="2" Class="d-flex align-end">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="@LoadData">
+                Применить
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable ServerData="@ServerReload" @ref="_table" Dense="true" Hover="true" Striped="true">
+        <ToolBarContent>
+            <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Турист</MudTh>
+            <MudTh>ФИО</MudTh>
+            <MudTh>Гражданство</MudTh>
+            <MudTh>Даты поездки</MudTh>
+            <MudTh>Маршрут</MudTh>
+            <MudTh>Статус</MudTh>
+            <MudTh>Подано</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>
+                <MudText>@context.TouristName</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@context.TouristEmail</MudText>
+            </MudTd>
+            <MudTd>@context.FullName</MudTd>
+            <MudTd>@context.Nationality</MudTd>
+            <MudTd>@context.TripStartDate.ToString("dd.MM") – @context.TripEndDate.ToString("dd.MM.yyyy")</MudTd>
+            <MudTd Style="max-width:200px">
+                <MudText Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                    @(context.RouteDescription ?? "—")
+                </MudText>
+            </MudTd>
+            <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+            <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small"
+                               OnClick="@(() => Navigation.NavigateTo($"/admin/gbao/{context.Id}"))" />
+            </MudTd>
+        </RowTemplate>
+        <PagerContent>
+            <MudTablePager />
+        </PagerContent>
+    </MudTable>
+</MudPaper>
+
+@code {
+    private MudTable<GbaoApplicationDto>? _table;
+    private GbaoFilter _filter = new();
+    private int _totalCount;
+
+    private async Task<TableData<GbaoApplicationDto>> ServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await GbaoService.GetApplicationsAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<GbaoApplicationDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private Task LoadData() => _table?.ReloadServerData() ?? Task.CompletedTask;
+}

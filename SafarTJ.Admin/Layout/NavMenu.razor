@@ -1,0 +1,55 @@
+﻿<MudNavMenu>
+    <AuthorizeView Roles="Admin,Moderator">
+        <MudNavLink Href="/admin" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">
+            Dashboard
+        </MudNavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin">
+        <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.People">
+            Пользователи
+        </MudNavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin,Moderator">
+        <MudNavLink Href="/admin/properties" Icon="@Icons.Material.Filled.Home">
+            Объекты размещения
+        </MudNavLink>
+        <MudNavLink Href="/admin/tours" Icon="@Icons.Material.Filled.Tour">
+            Туры и гиды
+        </MudNavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin">
+        <MudNavLink Href="/admin/bookings" Icon="@Icons.Material.Filled.BookOnline">
+            Бронирования
+        </MudNavLink>
+        <MudNavLink Href="/admin/payments" Icon="@Icons.Material.Filled.Payment">
+            Платежи и финансы
+        </MudNavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin,Moderator">
+        <MudNavLink Href="/admin/reviews" Icon="@Icons.Material.Filled.RateReview">
+            Отзывы
+        </MudNavLink>
+        <MudNavLink Href="/admin/gbao" Icon="@Icons.Material.Filled.Article">
+            GBAO-заявки
+        </MudNavLink>
+        <MudNavLink Href="/admin/routes" Icon="@Icons.Material.Filled.Map">
+            Маршруты / POI
+        </MudNavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin">
+        <MudNavLink Href="/admin/content" Icon="@Icons.Material.Filled.Pages">
+            Контент (CMS)
+        </MudNavLink>
+        <MudNavLink Href="/admin/settings" Icon="@Icons.Material.Filled.Settings">
+            Настройки
+        </MudNavLink>
+        <MudNavLink Href="/admin/audit-log" Icon="@Icons.Material.Filled.History">
+            Журнал действий
+        </MudNavLink>
+    </AuthorizeView>
+</MudNavMenu>

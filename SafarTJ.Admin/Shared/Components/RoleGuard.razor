@@ -1,0 +1,30 @@
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+
+@*
+    RoleGuard — wrap any page content to restrict access by role.
+
+    Usage:
+      <RoleGuard Roles="new[] { "Admin" }">
+          <AdminOnlyContent />
+      </RoleGuard>
+*@
+
+<AuthorizeView Roles="@string.Join(",", Roles ?? Array.Empty<string>())">
+    <Authorized>
+        @ChildContent
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Error" Class="my-4">
+            У вас нет доступа к этому разделу. Требуемые роли: <strong>@string.Join(", ", Roles ?? Array.Empty<string>())</strong>
+        </MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [Parameter, EditorRequired]
+    public string[]? Roles { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

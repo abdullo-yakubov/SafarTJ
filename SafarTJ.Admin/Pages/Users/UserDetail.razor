@@ -1,0 +1,71 @@
+@page "/admin/users/{Id:guid}"
+@attribute [Authorize(Roles = "Admin")]
+@inject IUsersApiService UsersService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => Navigation.NavigateTo("/admin/users"))" />
+    <MudText Typo="Typo.h5">Пользователь</MudText>
+</MudStack>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_user != null)
+{
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudStack AlignItems="AlignItems.Center" Class="mb-4">
+                    <MudAvatar Size="Size.Large" Style="width:80px;height:80px;font-size:2rem" Color="Color.Primary">
+                        @_user.FirstName[0]
+                    </MudAvatar>
+                    <MudText Typo="Typo.h6">@_user.FullName</MudText>
+                    <StatusBadge Status="@_user.Status" />
+                </MudStack>
+                <MudDivider Class="mb-3" />
+                <MudText><b>Email:</b> @_user.Email</MudText>
+                <MudText><b>Телефон:</b> @(_user.Phone ?? "—")</MudText>
+                <MudText><b>Страна:</b> @(_user.CountryCode ?? "—")</MudText>
+                <MudText><b>Язык:</b> @_user.PreferredLanguage</MudText>
+                <MudText><b>Email подтверждён:</b> @(_user.EmailConfirmed ? "Да" : "Нет")</MudText>
+                <MudText><b>Телефон подтверждён:</b> @(_user.PhoneConfirmed ? "Да" : "Нет")</MudText>
+                <MudText><b>Роли:</b> @string.Join(", ", _user.Roles)</MudText>
+                <MudText><b>Зарегистрирован:</b> @_user.CreatedAt.ToString("dd.MM.yyyy HH:mm")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="8">
+            <MudTabs Elevation="1" Rounded="true" PanelClass="pa-4">
+                <MudTabPanel Text="Профиль">
+                    <MudText Typo="Typo.h6" Class="mb-3">Информация о пользователе</MudText>
+                    <MudText>Просмотр полного профиля пользователя. История бронирований и платежей доступна в соответствующих разделах.</MudText>
+                </MudTabPanel>
+                <MudTabPanel Text="История бронирований">
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        История бронирований пользователя — см. раздел Бронирования с фильтром по пользователю.
+                    </MudText>
+                </MudTabPanel>
+                <MudTabPanel Text="Журнал действий">
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Журнал действий пользователя — см. раздел Журнал действий с фильтром по пользователю.
+                    </MudText>
+                </MudTabPanel>
+            </MudTabs>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private UserDto? _user;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _user = await UsersService.GetUserAsync(Id); }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _loading = false; }
+    }
+}

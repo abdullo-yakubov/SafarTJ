@@ -1,0 +1,8 @@
+@page "/admin/bookings/{Id:guid}"
+@attribute [Authorize(Roles = "Admin")]
+
+<BookingDetail BookingId="@Id" />
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+}

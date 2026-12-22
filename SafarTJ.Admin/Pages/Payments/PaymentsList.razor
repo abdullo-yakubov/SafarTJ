@@ -1,0 +1,150 @@
+@page "/admin/payments"
+@attribute [Authorize(Roles = "Admin")]
+@inject IPaymentsApiService PaymentsService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<MudText Typo="Typo.h5" Class="mb-4">Платежи и финансы</MudText>
+
+<MudTabs Elevation="1" Rounded="true" Class="mb-4">
+    <MudTabPanel Text="Транзакции">
+        <MudGrid Class="mb-3 mt-2">
+            <MudItem xs="6" sm="3">
+                <MudSelect @bind-Value="_filter.Status" Label="Статус" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem Value="@("Captured")">Оплачен</MudSelectItem>
+                    <MudSelectItem Value="@("Refunded")">Возврат</MudSelectItem>
+                    <MudSelectItem Value="@("Failed")">Ошибка</MudSelectItem>
+                    <MudSelectItem Value="@("Initiated")">Инициирован</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudSelect @bind-Value="_filter.Provider" Label="Провайдер" Variant="Variant.Outlined" Clearable="true">
+                    <MudSelectItem Value="@("Stripe")">Stripe</MudSelectItem>
+                    <MudSelectItem Value="@("KortiMilli")">Корти Милли</MudSelectItem>
+                    <MudSelectItem Value="@("Alif")">Алиф</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_filter.DateFrom" Label="С" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudDatePicker @bind-Date="_filter.DateTo" Label="По" Variant="Variant.Outlined" />
+            </MudItem>
+        </MudGrid>
+
+        <MudTable ServerData="@PaymentsServerReload" @ref="_table" Dense="true" Hover="true" Striped="true">
+            <ToolBarContent>
+                <MudText Typo="Typo.subtitle1">Всего: @_totalCount</MudText>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Бронирование</MudTh>
+                <MudTh>Турист</MudTh>
+                <MudTh>Провайдер</MudTh>
+                <MudTh>Сумма</MudTh>
+                <MudTh>Комиссия</MudTh>
+                <MudTh>Статус</MudTh>
+                <MudTh>Дата</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><MudText Typo="Typo.caption">@context.BookingId.ToString()[..8]…</MudText></MudTd>
+                <MudTd>@context.TouristName</MudTd>
+                <MudTd>@context.Provider</MudTd>
+                <MudTd>@context.Amount.ToString("N0") @context.Currency</MudTd>
+                <MudTd>@context.CommissionAmount.ToString("N2") @context.Currency</MudTd>
+                <MudTd><StatusBadge Status="@context.Status" /></MudTd>
+                <MudTd>@context.CreatedAt.ToString("dd.MM.yyyy")</MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Выплаты партнёрам">
+        @if (_payoutsLoading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+        }
+        else
+        {
+            <MudTable Items="_payouts" Dense="true" Hover="true" Class="mt-4">
+                <HeaderContent>
+                    <MudTh>Партнёр</MudTh>
+                    <MudTh>Компания</MudTh>
+                    <MudTh>Баланс к выплате</MudTh>
+                    <MudTh>Выплачено всего</MudTh>
+                    <MudTh>Последняя выплата</MudTh>
+                    <MudTh>Действия</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.PartnerName</MudTd>
+                    <MudTd>@context.BusinessName</MudTd>
+                    <MudTd>
+                        <MudText Color="@(context.PendingBalance > 0 ? Color.Warning : Color.Default)">
+                            @context.PendingBalance.ToString("N2") TJS
+                        </MudText>
+                    </MudTd>
+                    <MudTd>@context.TotalPaid.ToString("N2") TJS</MudTd>
+                    <MudTd>@(context.LastPayoutAt?.ToString("dd.MM.yyyy") ?? "—")</MudTd>
+                    <MudTd>
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Success"
+                                   Disabled="@(context.PendingBalance <= 0)"
+                                   OnClick="@(() => MarkPaidAsync(context))">
+                            Отметить выплаченным
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
+                       Class="mt-3" OnClick="@ExportCsv">
+                Сформировать реестр выплат (CSV)
+            </MudButton>
+        }
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private MudTable<PaymentDto>? _table;
+    private PaymentFilter _filter = new();
+    private int _totalCount;
+    private List<PartnerPayoutDto> _payouts = [];
+    private bool _payoutsLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _payouts = await PaymentsService.GetPartnerPayoutsAsync();
+        }
+        finally { _payoutsLoading = false; }
+    }
+
+    private async Task<TableData<PaymentDto>> PaymentsServerReload(TableState state, CancellationToken ct)
+    {
+        _filter.Page = state.Page + 1;
+        _filter.PageSize = state.PageSize;
+        var result = await PaymentsService.GetPaymentsAsync(_filter);
+        _totalCount = result.TotalCount;
+        return new TableData<PaymentDto> { Items = result.Items, TotalItems = result.TotalCount };
+    }
+
+    private async Task MarkPaidAsync(PartnerPayoutDto payout)
+    {
+        try
+        {
+            await PaymentsService.MarkPayoutPaidAsync(payout.PartnerId);
+            payout.TotalPaid += payout.PendingBalance;
+            payout.PendingBalance = 0;
+            payout.LastPayoutAt = DateTime.UtcNow;
+            Snackbar.Add("Выплата отмечена", Severity.Success);
+            StateHasChanged();
+        }
+        catch (ApiException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private void ExportCsv()
+    {
+        // TODO: not implemented — see README (export реестра в CSV/Excel)
+        Snackbar.Add("Экспорт реестра выплат (TODO: not implemented — см. README)", Severity.Info);
+    }
+}
