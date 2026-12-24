@@ -9,21 +9,25 @@ public class MappingProfile : Profile
 {
     public MappingProfile()
     {
+        // The DTOs are positional records, so AutoMapper builds them through their constructor.
+        // A constructor parameter that has no same-named source member must be configured with
+        // ForCtorParam: ForMember only sets properties after construction, and without it
+        // AutoMapper finds no usable constructor and throws at runtime (HTTP 500).
         CreateMap<Property, PropertyListItemDto>()
-            .ForMember(d => d.Title, o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)))
-            .ForMember(d => d.Location, o => o.MapFrom(s => s.Geom != null ? new GeoPoint(s.Geom.Y, s.Geom.X) : null))
-            .ForMember(d => d.RegionName, o => o.MapFrom(s => s.Region != null ? s.Region.NameEn : null))
-            .ForMember(d => d.CoverPhotoUrl, o => o.MapFrom(s => s.Photos.FirstOrDefault(p => p.IsCover) != null
+            .ForCtorParam(nameof(PropertyListItemDto.Title), o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)))
+            .ForCtorParam(nameof(PropertyListItemDto.Location), o => o.MapFrom(s => s.Geom != null ? new GeoPoint(s.Geom.Y, s.Geom.X) : null))
+            .ForCtorParam(nameof(PropertyListItemDto.RegionName), o => o.MapFrom(s => s.Region != null ? s.Region.NameEn : null))
+            .ForCtorParam(nameof(PropertyListItemDto.CoverPhotoUrl), o => o.MapFrom(s => s.Photos.FirstOrDefault(p => p.IsCover) != null
                 ? s.Photos.First(p => p.IsCover).Url
                 : s.Photos.OrderBy(p => p.SortOrder).Select(p => p.Url).FirstOrDefault()));
 
         CreateMap<Property, PropertyDetailDto>()
-            .ForMember(d => d.Title, o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)))
-            .ForMember(d => d.Description, o => o.MapFrom(s => MultilingualText.FromDictionary(s.Description)))
-            .ForMember(d => d.Location, o => o.MapFrom(s => s.Geom != null ? new GeoPoint(s.Geom.Y, s.Geom.X) : null))
-            .ForMember(d => d.RegionName, o => o.MapFrom(s => s.Region != null ? s.Region.NameEn : null))
-            .ForMember(d => d.Photos, o => o.MapFrom(s => s.Photos.OrderBy(p => p.SortOrder).ToList()))
-            .ForMember(d => d.Amenities, o => o.MapFrom(s => s.PropertyAmenities.Select(pa => pa.Amenity).ToList()));
+            .ForCtorParam(nameof(PropertyDetailDto.Title), o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)))
+            .ForCtorParam(nameof(PropertyDetailDto.Description), o => o.MapFrom(s => MultilingualText.FromDictionary(s.Description)))
+            .ForCtorParam(nameof(PropertyDetailDto.Location), o => o.MapFrom(s => s.Geom != null ? new GeoPoint(s.Geom.Y, s.Geom.X) : null))
+            .ForCtorParam(nameof(PropertyDetailDto.RegionName), o => o.MapFrom(s => s.Region != null ? s.Region.NameEn : null))
+            .ForCtorParam(nameof(PropertyDetailDto.Photos), o => o.MapFrom(s => s.Photos.OrderBy(p => p.SortOrder).ToList()))
+            .ForCtorParam(nameof(PropertyDetailDto.Amenities), o => o.MapFrom(s => s.PropertyAmenities.Select(pa => pa.Amenity).ToList()));
 
         CreateMap<PropertyPhoto, PropertyPhotoDto>();
 
@@ -33,14 +37,14 @@ public class MappingProfile : Profile
             .ForMember(d => d.NameTj, o => o.MapFrom(s => s.NameTj));
 
         CreateMap<Tour, TourListItemDto>()
-            .ForMember(d => d.Title, o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)));
+            .ForCtorParam(nameof(TourListItemDto.Title), o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)));
 
         CreateMap<Tour, TourDetailDto>()
-            .ForMember(d => d.Title, o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)))
-            .ForMember(d => d.Description, o => o.MapFrom(s => MultilingualText.FromDictionary(s.Description)));
+            .ForCtorParam(nameof(TourDetailDto.Title), o => o.MapFrom(s => MultilingualText.FromDictionary(s.Title)))
+            .ForCtorParam(nameof(TourDetailDto.Description), o => o.MapFrom(s => MultilingualText.FromDictionary(s.Description)));
 
         CreateMap<TourDeparture, TourDepartureDto>()
-            .ForMember(d => d.SeatsAvailable, o => o.MapFrom(s => s.SeatsTotal - s.SeatsBooked));
+            .ForCtorParam(nameof(TourDepartureDto.SeatsAvailable), o => o.MapFrom(s => s.SeatsTotal - s.SeatsBooked));
 
         CreateMap<TourItineraryDay, TourItineraryDayDto>();
 
@@ -49,33 +53,33 @@ public class MappingProfile : Profile
         CreateMap<Payment, PaymentDto>();
 
         CreateMap<Review, ReviewDto>()
-            .ForMember(d => d.AuthorName, o => o.MapFrom(s => s.Author != null ? s.Author.FirstName + " " + s.Author.LastName : null))
-            .ForMember(d => d.PhotoUrls, o => o.MapFrom(s => s.Photos.Select(p => p.Url).ToList()));
+            .ForCtorParam(nameof(ReviewDto.AuthorName), o => o.MapFrom(s => s.Author != null ? s.Author.FirstName + " " + s.Author.LastName : null))
+            .ForCtorParam(nameof(ReviewDto.PhotoUrls), o => o.MapFrom(s => s.Photos.Select(p => p.Url).ToList()));
 
         CreateMap<Domain.Entities.Route, RouteListItemDto>();
 
         CreateMap<Domain.Entities.Route, RouteDetailDto>()
-            .ForMember(d => d.Points, o => o.MapFrom(s => s.RoutePoints.OrderBy(p => p.SequenceOrder).ToList()))
-            .ForMember(d => d.StatusUpdates, o => o.MapFrom(s => s.StatusUpdates.OrderByDescending(u => u.CreatedAt).ToList()));
+            .ForCtorParam(nameof(RouteDetailDto.Points), o => o.MapFrom(s => s.RoutePoints.OrderBy(p => p.SequenceOrder).ToList()))
+            .ForCtorParam(nameof(RouteDetailDto.StatusUpdates), o => o.MapFrom(s => s.StatusUpdates.OrderByDescending(u => u.CreatedAt).ToList()));
 
         CreateMap<RoutePoint, RoutePointDto>()
-            .ForMember(d => d.Geom, o => o.MapFrom(s => s.Geom != null ? new GeoPoint(s.Geom.Y, s.Geom.X) : null));
+            .ForCtorParam(nameof(RoutePointDto.Geom), o => o.MapFrom(s => s.Geom != null ? new GeoPoint(s.Geom.Y, s.Geom.X) : null));
 
         CreateMap<RouteStatusUpdate, RouteStatusUpdateDto>();
 
         CreateMap<Domain.Entities.Location, LocationDto>()
-            .ForMember(d => d.Geom, o => o.MapFrom(s => new GeoPoint(s.Geom.Y, s.Geom.X)));
+            .ForCtorParam(nameof(LocationDto.Geom), o => o.MapFrom(s => new GeoPoint(s.Geom.Y, s.Geom.X)));
 
         CreateMap<GbaoPermitApplication, GbaoApplicationDto>();
 
         CreateMap<User, UserProfileDto>()
-            .ForMember(d => d.Roles, o => o.MapFrom(s => s.UserRoles.Select(ur => ur.Role.Code).ToList()));
+            .ForCtorParam(nameof(UserProfileDto.Roles), o => o.MapFrom(s => s.UserRoles.Select(ur => ur.Role.Code).ToList()));
 
         CreateMap<PartnerProfile, PartnerProfileDto>();
 
         CreateMap<Favorite, FavoriteDto>();
 
         CreateMap<AuditLog, AuditLogDto>()
-            .ForMember(d => d.UserEmail, o => o.MapFrom(s => s.User != null ? s.User.Email : null));
+            .ForCtorParam(nameof(AuditLogDto.UserEmail), o => o.MapFrom(s => s.User != null ? s.User.Email : null));
     }
 }
